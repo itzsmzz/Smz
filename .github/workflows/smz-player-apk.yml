@@ -1,4 +1,4 @@
-name: Build SMZ Player Optimized APKs
+name: Build SMZ-MUSIZZZ Optimized APKs
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build optimized Android APKs
+    name: Build SMZ-MUSIZZZ release APKs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository and submodules
@@ -38,9 +38,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            build-tools;35.0.0
+          packages: platform-tools
 
       - name: Build optimized release APKs
         run: ./gradlew :androidApp:assembleRelease --no-daemon --stacktrace
@@ -80,8 +78,8 @@ jobs:
           test -n "$UNIVERSAL"
           test -n "$ARM64"
 
-          cp "$UNIVERSAL" "$DIST_DIR/SMZ-Player-Universal.apk"
-          cp "$ARM64" "$DIST_DIR/SMZ-Player-ARM64.apk"
+          cp "$UNIVERSAL" "$DIST_DIR/SMZ-MUSIZZZ-Universal.apk"
+          cp "$ARM64" "$DIST_DIR/SMZ-MUSIZZZ-ARM64.apk"
 
           echo "## Optimized APK sizes" >> "$GITHUB_STEP_SUMMARY"
           du -h "$DIST_DIR"/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
@@ -91,7 +89,7 @@ jobs:
       - name: Upload optimized APKs
         uses: actions/upload-artifact@v4
         with:
-          name: SMZ-Player-Optimized-APKs
+          name: SMZ-MUSIZZZ-Optimized-APKs
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
