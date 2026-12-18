@@ -1,4 +1,4 @@
-name: Build SMZ Player APK
+name: Build SMZ Player Optimized APKs
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build installable Android APK
+    name: Build optimized Android APKs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository and submodules
@@ -38,22 +38,58 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # The legacy `tools` SDK package no longer exists on current runners.
-          packages: platform-tools
+          packages: platform-tools;build-tools;35.0.0
 
-      - name: Build debug APK
-        run: ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
+      - name: Build optimized release APKs
+        run: ./gradlew :androidApp:assembleRelease --no-daemon --stacktrace
 
-      - name: Verify APK output
+      # Release builds are minified and resource-shrunk by androidApp/build.gradle.kts.
+      # Sign CI artifacts with a temporary debug certificate so they can be installed
+      # for testing. These are not production/Play Store signing keys.
+      - name: Sign and collect Universal + ARM64 APKs
+        shell: bash
         run: |
           set -euo pipefail
-          find androidApp/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print
-          test -n "$(find androidApp/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          APK_DIR="androidApp/build/outputs/apk/release"
+          DIST_DIR="dist"
+          mkdir -p "$DIST_DIR"
 
-      - name: Upload installable APK
+          KEYSTORE="$RUNNER_TEMP/smz-ci-debug.keystore"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+
+          mapfile -t APKS < <(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | sort)
+          test "${#APKS[@]}" -gt 0
+
+          for apk in "${APKS[@]}"; do
+            "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android "$apk"
+          done
+
+          UNIVERSAL="$(find "$APK_DIR" -maxdepth 1 -type f -iname '*universal*.apk' -print -quit)"
+          ARM64="$(find "$APK_DIR" -maxdepth 1 -type f -iname '*arm64-v8a*.apk' -print -quit)"
+          test -n "$UNIVERSAL"
+          test -n "$ARM64"
+
+          cp "$UNIVERSAL" "$DIST_DIR/SMZ-Player-Universal.apk"
+          cp "$ARM64" "$DIST_DIR/SMZ-Player-ARM64.apk"
+
+          echo "## Optimized APK sizes" >> "$GITHUB_STEP_SUMMARY"
+          du -h "$DIST_DIR"/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          "$APKSIGNER" verify "$DIST_DIR/SMZ-Player-Universal.apk"
+          "$APKSIGNER" verify "$DIST_DIR/SMZ-Player-ARM64.apk"
+
+      - name: Upload optimized APKs
         uses: actions/upload-artifact@v4
         with:
-          name: SMZ-Player-debug-APK
-          path: androidApp/build/outputs/apk/debug/*.apk
+          name: SMZ-Player-Optimized-APKs
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
