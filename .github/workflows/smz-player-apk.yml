@@ -37,6 +37,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy `tools` SDK package no longer exists on current runners.
+          packages: platform-tools
 
       - name: Build debug APK
         run: ./gradlew :androidApp:assembleDebug --no-daemon --stacktrace
